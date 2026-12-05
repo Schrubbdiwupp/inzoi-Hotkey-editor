@@ -387,9 +387,11 @@ int AutoDetect(Settings& s)
         if (std::string f = FindNearExe("retoc.exe"); !f.empty()) { s.retocExe = f; ++found; }
     if (!Check::UAssetGui(s).empty())
         if (std::string f = FindNearExe("UAssetGUI.exe"); !f.empty()) { s.uassetGuiExe = f; ++found; }
-    if (!Check::Usmap(s).empty())
     {
-        // Already installed in UAssetGUI, or lying next to one of the tools.
+        // Already installed in UAssetGUI, or lying next to one of the tools. Takes the NEWEST one:
+        // every inZOI update needs a fresh dump (UE4SS, Ctrl + Num 6), and old ones stay lying around
+        // (UAssetGUI's folder is searched too and still holds the old one). A configured mapping is
+        // replaced only by a newer one.
         std::error_code ec;
         std::vector<fs::path> folders = { P(MappingsFolder()) };
         if (!s.gameDir.empty())
@@ -400,19 +402,28 @@ int AutoDetect(Settings& s)
         }
         if (FileExists(s.uassetGuiExe)) folders.push_back(P(s.uassetGuiExe).parent_path());
         if (FileExists(s.retocExe)) folders.push_back(P(s.retocExe).parent_path());
+        fs::path newest;
+        fs::file_time_type newestTime{};
         for (const fs::path& folder : folders)
-        {
             for (const auto& entry : fs::directory_iterator(folder, ec))
             {
                 const std::string name = entry.path().filename().u8string();
-                if (entry.path().extension() == ".usmap" && (name.find("BlueClient") != std::string::npos || name == "Mappings.usmap"))
-                {
-                    s.usmapFile = entry.path().u8string();
-                    ++found;
-                    break;
-                }
+                if (entry.path().extension() != ".usmap" || (name.find("BlueClient") == std::string::npos && name != "Mappings.usmap")) continue;
+                const auto t = fs::last_write_time(entry.path(), ec);
+                if (ec) continue;
+                if (newest.empty() || t > newestTime) { newest = entry.path(); newestTime = t; }
             }
-            if (Check::Usmap(s).empty()) break;
+        if (!newest.empty())
+        {
+            const bool missing = !Check::Usmap(s).empty();
+            std::error_code e2;
+            const bool older = !missing && fs::last_write_time(P(s.usmapFile), e2) < newestTime && !e2;
+            if ((missing || older) && !fs::equivalent(P(s.usmapFile), newest, e2))
+            {
+                s.usmapFile = newest.u8string();
+                s.mapping = newest.stem().u8string();
+                ++found;
+            }
         }
     }
     return found;
@@ -452,6 +463,14 @@ namespace Pipeline
             log.push_back(Err("Nur Rohdaten (RawExport) - die Mapping-Datei passt nicht zur Spielversion.",
                               "raw data only (RawExport) - the mapping file does not match the game version."));
             return false;
+        }
+        // inZOI 0.12 changed the key widget class while a fresh .usmap keeps the same file name:
+        // with the old one some exports come out raw or with invalid values (shown as "?").
+        {
+            const std::string text = ReadTextFile(s.OriginalJson());
+            if (text.find("ExportTypes.RawExport") != std::string::npos)
+                log.push_back(Err("Die .usmap ist älter als das Spiel (z. B. vor inZOI 0.12). Anzeigen geht, \"Ins Spiel\" ist gesperrt: im Spiel mit UE4SS Strg + Num 6 eine frische .usmap erzeugen, in den Einstellungen wählen und das Original neu laden.",
+                                  "the .usmap is older than the game (e.g. before inZOI 0.12). Viewing works, \"Install\" is blocked: make a fresh .usmap in the game with UE4SS Ctrl + Num 6, pick it in the settings and load the original again."));
         }
         log.push_back(T("Original geladen.", "Original loaded."));
         return true;
@@ -515,6 +534,20 @@ namespace Pipeline
     bool OverrideInstalled(const Settings& s)
     {
         return FileExists(s.ModDir() + "\\" + s.PakName() + ".utoc");
+    }
+
+    bool OverrideOlderThanGame(const Settings& s)
+    {
+        // An inZOI update rewrites the game's paks; a key guide pak built before it no longer
+        // matches the widget and crashes the game while loading ("Bad name index").
+        std::error_code ec;
+        const fs::path mine = P(s.ModDir() + "\\" + s.PakName() + ".utoc");
+        const fs::path game = P(s.gameDir + "\\BlueClient\\Content\\Paks\\BlueClient_Content_UI-Windows.utoc");
+        if (!fs::exists(mine, ec) || !fs::exists(game, ec)) return false;
+        const auto a = fs::last_write_time(mine, ec);
+        if (ec) return false;
+        const auto b = fs::last_write_time(game, ec);
+        return !ec && a < b;
     }
 
     void RunAsync(const std::string& title, std::function<bool(std::vector<std::string>&)> job)

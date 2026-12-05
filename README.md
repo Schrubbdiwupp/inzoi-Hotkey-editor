@@ -33,7 +33,14 @@ Only this part needs extra tools (not included):
 | mapping file `.usmap` matching your game version | Install [UE4SS](https://github.com/UE4SS-RE/RE-UE4SS/releases), start the game, press **Ctrl + Num 6**. The file appears in `...\BlueClient\Binaries\Win64\ue4ss\` – click *Find automatically* in the settings and the app picks it up. Make a new one after every inZOI update. |
 | the game's AES key | Drag `inZOI-Win64-Shipping.exe` (in `...\BlueClient\Binaries\Win64\`) onto [AESDumpster](https://github.com/GHFear/AESDumpster/releases) and paste the key (`0x...`) into the settings. |
 
-Steps: *Load original from game* → edit texts / untick rows / *+ Add row* or *Add mod hotkeys* → *Install* → start the game. The normal F6 menu is the **top view** page; new rows go on all pages by default. *Remove override* brings the original back. After an inZOI update just load the original again; your changes are kept.
+Steps: *Load original from game* → edit texts / untick rows / *+ Add row* or *Add mod hotkeys* → *Install* → start the game. The normal F6 menu is the **top view** page; new rows go on all pages by default. *Remove override* brings the original back.
+
+**After every inZOI update** (important):
+1. The old key guide pak no longer matches the game and **can crash inZOI while loading**. The app shows *Override is older than the game* in red – click *Remove override* (or start the game once without it).
+2. Make a **fresh .usmap** (UE4SS, **Ctrl + Num 6**). The new file has a different name; the app picks the newest one by itself on the next start.
+3. *Load original from game* → *Install*. Your changes are kept.
+
+If the key list shows **"?"** for the game keys, your .usmap is older than the game (e.g. inZOI 0.12 changed the key widget). The app then reads the key names directly, shows a red note and **blocks *Install*** – a pak built with a wrong mapping could crash the game.
 
 ## Settings
 
@@ -65,6 +72,13 @@ Jeder UI-Mod hat eine Klartext-Datei `ui/<app>/uimod_manifest.json` mit seinem `
 - **AES-Schlüssel:** `inZOI-Win64-Shipping.exe` auf [AESDumpster](https://github.com/GHFear/AESDumpster/releases) ziehen und den Schlüssel (`0x...`) in den Einstellungen einfügen.
 
 Ablauf: *Original aus Spiel laden* → Texte ändern / Haken entfernen / *+ Zeile hinzufügen* oder *Mod-Tasten übernehmen* → *Ins Spiel* → Spiel starten. Das normale F6-Menü ist die Seite **Draufsicht**. *Override entfernen* stellt das Original wieder her.
+
+**Nach jedem inZOI-Update** (wichtig):
+1. Das alte Tastenhilfe-Pak passt nicht mehr zum Spiel und **kann inZOI beim Laden abstürzen lassen**. Die App zeigt dann rot *Override ist älter als das Spiel* – *Override entfernen* klicken.
+2. Eine **frische .usmap** erzeugen (UE4SS, **Strg + Num 6**). Die neue Datei heißt anders; die App nimmt beim nächsten Start selbst die neueste.
+3. *Original aus Spiel laden* → *Ins Spiel*. Deine Änderungen bleiben erhalten.
+
+Zeigt die Tastenliste **„?“** bei den Spieltasten, ist die .usmap älter als das Spiel (z. B. hat inZOI 0.12 das Tasten-Widget geändert). Die App liest die Tastennamen dann direkt, zeigt einen roten Hinweis und **sperrt *Ins Spiel*** – ein Pak mit falschem Mapping könnte das Spiel abstürzen lassen.
 
 ### Einstellungen
 

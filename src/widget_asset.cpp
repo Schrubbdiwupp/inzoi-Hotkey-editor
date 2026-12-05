@@ -96,6 +96,66 @@ namespace
         return mapping;
     }
 
+    std::vector<unsigned char> Base64Decode(const std::string& in)
+    {
+        std::vector<unsigned char> out;
+        int value = 0, bits = -8;
+        for (const unsigned char c : in)
+        {
+            int d;
+            if (c >= 'A' && c <= 'Z') d = c - 'A';
+            else if (c >= 'a' && c <= 'z') d = c - 'a' + 26;
+            else if (c >= '0' && c <= '9') d = c - '0' + 52;
+            else if (c == '+') d = 62;
+            else if (c == '/') d = 63;
+            else continue;
+            value = (value << 6) | d;
+            bits += 6;
+            if (bits >= 0) { out.push_back(static_cast<unsigned char>((value >> bits) & 0xFF)); bits -= 8; }
+        }
+        return out;
+    }
+
+    // MappingName of a key widget that UAssetGUI could only read as a RawExport.
+    // That happens when the .usmap is older than the game (inZOI 0.12 changed WBP_ActionKeyWidget_C,
+    // and a fresh dump keeps the same file name). The data is unversioned: a header of 16-bit
+    // fragments, an optional zero mask, then the values. MappingName is property 2 of the class
+    // and comes first when present: an FName (name map index, number). "" if not found.
+    std::string RawMappingName(const Json& asset, const Json& e)
+    {
+        if (!e.contains("Data") || !e["Data"].is_string()) return "";
+        const std::vector<unsigned char> b = Base64Decode(e["Data"].get<std::string>());
+        size_t o = 0;
+        int firstSkip = -1, total = 0;
+        bool anyZero = false;
+        for (;;)
+        {
+            if (o + 2 > b.size()) return "";
+            const unsigned f = b[o] | (b[o + 1] << 8);
+            o += 2;
+            if (firstSkip < 0) firstSkip = static_cast<int>(f & 0x7F);
+            anyZero |= (f & 0x80) != 0;
+            total += static_cast<int>(f >> 9);
+            if (f & 0x100) break;
+        }
+        if (firstSkip != 2 || total == 0) return "";
+        if (anyZero)
+        {
+            const size_t maskBytes = total <= 8 ? 1 : total <= 16 ? 2 : static_cast<size_t>((total + 31) / 32) * 4;
+            if (o + maskBytes > b.size()) return "";
+            if (b[o] & 1) return "";          // MappingName is zero (None): not serialized
+            o += maskBytes;
+        }
+        if (o + 8 > b.size()) return "";
+        const int index = static_cast<int>(b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (static_cast<unsigned>(b[o + 3]) << 24));
+        const unsigned number = b[o + 4] | (b[o + 5] << 8) | (b[o + 6] << 16) | (static_cast<unsigned>(b[o + 7]) << 24);
+        const Json& names = asset["NameMap"];
+        if (number != 0 || index < 0 || static_cast<size_t>(index) >= names.size() || !names[index].is_string()) return "";
+        const std::string name = names[index].get<std::string>();
+        if (name.empty() || name[0] == '/' || name == "None") return "";
+        return name;
+    }
+
     // Literal text of a TextProperty, or "" if it comes from a string table.
     std::string LiteralText(const Json& textProp)
     {
@@ -147,6 +207,16 @@ bool WidgetAsset::Load(const std::string& jsonPath, const std::string& englishTe
 
     if (!asset.contains("Exports") || !asset["Exports"].is_array()) { error = T("Keine Exports im JSON.", "No exports in the JSON."); return false; }
     const View view{ asset };
+    rawKeys = 0;
+    mappingOutdated = false;
+    for (const Json& e : asset["Exports"])
+        if (e.value("$type", "").find("RawExport") != std::string::npos) { mappingOutdated = true; break; }
+    // Invalid enum values elsewhere were there before 0.12 too and are harmless; in a key widget they
+    // mean its properties were read with the wrong layout.
+    if (!mappingOutdated)
+        for (const Json& e : asset["Exports"])
+            if (view.ClassName(e).find("ActionKeyWidget") != std::string::npos && e.dump().find("UASSETAPI_INVALID_ENUM") != std::string::npos)
+            { mappingOutdated = true; break; }
 
     const int switcher = view.FindByClass("B1WidgetSwitcher");
     if (!switcher) { error = T("WidgetSwitcher nicht gefunden - falsches Asset?", "WidgetSwitcher not found - wrong asset?"); return false; }
@@ -196,6 +266,12 @@ bool WidgetAsset::Load(const std::string& jsonPath, const std::string& englishTe
                     else if (const Json* direct = View::Prop(e, "DirectKey"); direct && (*direct)["Value"].is_array())
                         for (const Json& p : (*direct)["Value"])
                             if (p.value("Name", "") == "KeyName" && p["Value"].is_string()) key = "[" + p["Value"].get<std::string>() + "]";
+                    if (key.empty())
+                        if (const std::string raw = RawMappingName(view.asset, e); !raw.empty())
+                        {
+                            key = ReadableMapping(raw);
+                            ++rawKeys;
+                        }
                     if (key.empty()) key = "?";
                     if (!row.keys.empty() && row.keys.back() != ' ') row.keys += "  ";
                     row.keys += key;
@@ -455,6 +531,12 @@ namespace
 
 int WidgetAsset::WriteModified(const ChangeMap& changes, const NewRows& newRows, const std::string& outPath, std::string& error) const
 {
+    if (mappingOutdated)
+    {
+        error = T("Die .usmap ist älter als das Spiel - ein Pak daraus könnte inZOI abstürzen lassen. Bitte im Spiel mit UE4SS (Strg + Num 6) eine frische .usmap erzeugen, in den Einstellungen wählen und \"Original aus Spiel laden\" erneut drücken.",
+                  "The .usmap is older than the game - a pak built from it could crash inZOI. Please make a fresh .usmap in the game with UE4SS (Ctrl + Num 6), pick it in the settings and click \"Load original from game\" again.");
+        return -1;
+    }
     Json copy = asset;
     int changed = 0;
     for (const GuidePage& page : pages)

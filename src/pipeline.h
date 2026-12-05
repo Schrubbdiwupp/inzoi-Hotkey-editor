@@ -66,6 +66,8 @@ namespace Pipeline
     // Moves the installed override to the backups (game uses the original again).
     bool RemoveOverride(const Settings& s, std::vector<std::string>& log);
     bool OverrideInstalled(const Settings& s);
+    // The installed key guide pak is older than the game's UI paks (built before an inZOI update).
+    bool OverrideOlderThanGame(const Settings& s);
 
     // Worker thread: one job at a time.
     void RunAsync(const std::string& title, std::function<bool(std::vector<std::string>&)> job);

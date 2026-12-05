@@ -221,6 +221,11 @@ namespace
             ImGui::TextColored(Accent, "%s %s %c", Pipeline::CurrentTitle().c_str(), T("läuft ...", "running ..."),
                                spin[static_cast<int>(ImGui::GetTime() * 8) % 4]);
         }
+        else if (ready && Pipeline::OverrideInstalled(settings) && Pipeline::OverrideOlderThanGame(settings))
+        {
+            ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.35f, 1.0f), "%s", T("Override ist älter als das Spiel - inZOI kann abstürzen! Entfernen, Original neu laden, neu installieren.",
+                                                                       "Override is older than the game - inZOI may crash! Remove it, load the original again, install again."));
+        }
         else if (ready && Pipeline::OverrideInstalled(settings))
             ImGui::TextColored(Good, "%s", T("Override ist installiert", "Override is installed"));
         else
@@ -233,6 +238,13 @@ namespace
         ImGui::TextColored(n ? Accent : Muted, "%s", count.c_str());
         Tip("So viele Zeilen hast du geändert (Text oder sichtbar/unsichtbar). Gespeichert wird sofort.",
             "This many rows are changed (text or shown/hidden). Saved right away.");
+
+        if (asset.Loaded() && asset.MappingOutdated())
+        {
+            ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.35f, 1.0f), "%s",
+                T("Deine .usmap ist älter als das Spiel (z. B. vor inZOI 0.12). Ansehen geht, \"Ins Spiel\" ist gesperrt. Lösung: inZOI mit UE4SS starten, Strg + Num 6 drücken, die neue .usmap in den Einstellungen wählen, dann \"Original aus Spiel laden\".",
+                  "Your .usmap is older than the game (e.g. before inZOI 0.12). Viewing works, \"Install\" is blocked. Fix: start inZOI with UE4SS, press Ctrl + Num 6, pick the new .usmap in the settings, then \"Load original from game\"."));
+        }
     }
 
     void DrawPageList()
@@ -431,8 +443,8 @@ namespace EditorUi
     {
         mainWindow = window;
         // First start (or moved PC): fill what can be found, then show the settings if something is still missing.
-        if (!Check::KeyGuideReady(settings) || !Check::Mods(settings).empty())
-            if (AutoDetect(settings) > 0) SaveSettings();
+        // Always: AutoDetect only fills what is missing, and swaps the .usmap for a newer dump (after an inZOI update).
+        if (AutoDetect(settings) > 0) SaveSettings();
         // Only the mods folder is required. retoc/UAssetGUI/usmap/AES are optional (F6 key guide only).
         openSettingsTab = !Check::Mods(settings).empty();
         openHotkeysTab = !openSettingsTab && !Check::KeyGuideReady(settings);

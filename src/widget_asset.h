@@ -53,6 +53,10 @@ public:
     bool Load(const std::string& jsonPath, const std::string& englishTextsPath, std::string& error);
     const std::vector<GuidePage>& Pages() const { return pages; }
     bool Loaded() const { return !pages.empty(); }
+    // Key widgets whose name had to be read from raw bytes (the .usmap is older than the game).
+    int RawKeys() const { return rawKeys; }
+    // The .usmap does not match the game: exports came out raw or with invalid values. Writing is blocked.
+    bool MappingOutdated() const { return mappingOutdated; }
 
     // Writes a copy of the original with the changes applied and the new rows added.
     // Returns the number of changed + added rows, -1 on error.
@@ -62,6 +66,8 @@ private:
     Json asset;
     std::vector<GuidePage> pages;
     std::map<std::string, std::string> englishTexts;
+    int rawKeys = 0;
+    bool mappingOutdated = false;
 };
 
 bool LoadChanges(const std::string& path, ChangeMap& changes, NewRows& newRows);
